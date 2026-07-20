@@ -11,7 +11,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
       {/* 우측: 헤더 + 메인 콘텐츠 */}
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Header title="대시보드" />
+        <Header title="구씨컴퍼니 매출 대시보드" />
         <main className="flex-1 overflow-y-auto bg-muted/40 p-6">
           {children}
         </main>
