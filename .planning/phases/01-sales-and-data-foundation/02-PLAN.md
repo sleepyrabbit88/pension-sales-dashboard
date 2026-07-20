@@ -12,7 +12,7 @@ files_modified:
   - types/dashboard.ts
   - components/sales/period-filter.tsx
   - components/sales/revenue-trend-chart.tsx
-  - components/sales/sales-pattern-heatmap.tsx
+  - components/sales/day-of-week-chart.tsx
   - app/(dashboard)/sales/page.tsx
 ---
 
@@ -27,13 +27,13 @@ Plan 01 의 뼈대 위에, 사용자가 기간을 선택하면 매출 지표가 
 
 - 필터 기본값 = 이번 달 (D-01), 컨트롤 = 프리셋 버튼(월/분기) + 날짜범위 피커 **둘 다** (D-02).
 - 필터 상태는 **URL searchParams**(예: `?from=&to=&preset=`)로 관리 → 서버 컴포넌트가 읽어 재집계, 새로고침/공유 안전, Phase 2/3 전역 재사용 용이(D-03 "전역 확장 여지").
-- 요일×시간대 **히트맵**(D-05). 단, 거래내역에 **시각 데이터가 없으면 요일별 막대 차트로 폴백**(D-06 — UI-SPEC ⚠ unresolved 항목: 실제 시트 스키마 확인 필요).
+- **요일별 막대 차트**로 매출 패턴 시각화(SALES-03). 사용자 확인 결과 거래내역 시트에 **시각(시간) 컬럼이 없어**, 요일×시간대 히트맵은 채택하지 않고 요일 단일 축으로 확정한다 (D-05 히트맵 → 요일 막대로 대체, D-06 **resolved: 시각 데이터 없음**).
 
 ## Tasks
 
 <task id="02-1" title="기간 프리셋·추이·패턴 집계 함수">
 <action>
-lib/period.ts 에 `resolvePreset(preset, ref)`(월/분기 → PeriodRange), 그리고 URL searchParams ↔ PeriodRange 직렬화 헬퍼(`parsePeriodParams`, `toPeriodParams`)를 추가. lib/aggregate.ts 에 `aggregateRevenueTrend(joined, period)`(기간 길이에 따라 일별/월별 자동 선택 → RevenueTrendPoint[])와 `aggregateSalesPattern(joined, period)` 추가. 후자는 거래 date 에 시각(시간)이 파싱되면 요일(0~6)×시간대(0~23) 매출 매트릭스(HeatmapCell[])와 hasTimeData=true 를, 시각이 없으면 요일별 합계(DayOfWeekBar[])와 hasTimeData=false 를 반환. types/dashboard.ts 에 `PeriodRange`, `RevenueTrendPoint`, `HeatmapCell`, `DayOfWeekBar`, `SalesPattern` 타입 추가하고 `SalesDashboardData` 에 trend·pattern 필드 확장.
+lib/period.ts 에 `resolvePreset(preset, ref)`(월/분기 → PeriodRange), 그리고 URL searchParams ↔ PeriodRange 직렬화 헬퍼(`parsePeriodParams`, `toPeriodParams`)를 추가. lib/aggregate.ts 에 `aggregateRevenueTrend(joined, period)`(기간 길이에 따라 일별/월별 자동 선택 → RevenueTrendPoint[])와 `aggregateSalesPattern(joined, period)` 추가. 후자는 거래를 요일(0~6 = 일~토)별로 합산해 `DayOfWeekBar[]`(dayOfWeek, revenue, orderCount)를 반환한다 — 거래내역 시트에 시각 컬럼이 없음이 확인되어 요일 단일 축으로 확정(시간대 매트릭스 미구현). types/dashboard.ts 에 `PeriodRange`, `RevenueTrendPoint`, `DayOfWeekBar` 타입 추가하고 `SalesDashboardData` 에 trend·dayOfWeekPattern 필드 확장.
 </action>
 <read_first>
 - lib/period.ts
@@ -43,7 +43,7 @@ lib/period.ts 에 `resolvePreset(preset, ref)`(월/분기 → PeriodRange), 그�
 </read_first>
 <acceptance_criteria>
 - `resolvePreset("월")` / `resolvePreset("분기")` 가 올바른 시작·종료 날짜 PeriodRange 를 반환한다
-- `aggregateSalesPattern` 이 시각 데이터 유무에 따라 `{ kind: "heatmap" } | { kind: "dayOfWeek" }` 형태로 분기하고 hasTimeData 플래그를 세팅한다
+- `aggregateSalesPattern` 이 요일별 매출 합계 `DayOfWeekBar[]`(일~토 7개 버킷)를 반환한다
 - `aggregateRevenueTrend` 가 기간 길이에 따라 일별/월별 포인트 배열을 반환한다
 - `npx tsc --noEmit` 통과
 </acceptance_criteria>
@@ -98,18 +98,20 @@ components/sales/revenue-trend-chart.tsx (client, Recharts LineChart) 구현: Re
 </acceptance_criteria>
 </task>
 
-<task id="02-5" title="요일·시간대 패턴 (히트맵 + 폴백) (SALES-03)">
+<task id="02-5" title="요일별 매출 패턴 막대 차트 (SALES-03)">
 <action>
-components/sales/sales-pattern-heatmap.tsx (client) 구현: SalesPattern 이 kind="heatmap" 이면 요일(행)×시간대(열) 히트맵을, kind="dayOfWeek" 이면 요일별 막대 차트를 렌더. 히트맵은 UI-SPEC 의 셀 24×24px + 4px gap + 단일 hue 순차 램프(--chart-1 계열, dataviz 가이드) + 범례. hasTimeData=false(시각 컬럼 부재) 시 자동 폴백(D-06). app/(dashboard)/sales/page.tsx 에 배치.
+components/sales/day-of-week-chart.tsx (client, Recharts BarChart) 구현: `DayOfWeekBar[]`(일~토)를 받아 요일별 매출 막대를 렌더. 시각 컬럼이 없어 시간대 축은 두지 않는다. 막대 색상은 단일 hue(--chart-1 계열)를 직접 값으로 매핑(Recharts SVG 규칙, CLAUDE.md). x축 라벨은 한국어 요일(일·월·화·수·목·금·토), 툴팁에 매출 만원 포맷. 빈 데이터면 UI-SPEC empty 상태 카피. app/(dashboard)/sales/page.tsx 에 배치.
 </action>
 <read_first>
-- .planning/phases/01-sales-and-data-foundation/01-UI-SPEC.md (히트맵 셀/램프/범례, 폴백)
+- .planning/phases/01-sales-and-data-foundation/01-UI-SPEC.md (막대/색상 램프/empty 상태)
+- components/dashboard/revenue-chart.tsx (기존 Recharts 패턴)
 - lib/aggregate.ts (aggregateSalesPattern 반환 형태)
 - ./CLAUDE.md (Recharts 색상 규칙)
 </read_first>
 <acceptance_criteria>
-- 시각 데이터가 있으면 요일×시간대 히트맵이, 없으면 요일별 막대 차트가 렌더된다(런타임 자동 분기)
-- 히트맵 셀/간격/범례가 UI-SPEC 스펙(24×24, 4px, 단일 hue 램프)을 따른다
+- 요일(일~토)별 매출 막대 차트가 렌더된다
+- 막대 색상이 직접 값으로 매핑된다(정의되지 않은 CSS var 미사용)
+- 데이터가 없으면 empty 상태 카피가 표시된다
 - `npm run build` 와 `npm run lint` 가 통과한다
 </acceptance_criteria>
 </task>
@@ -119,7 +121,7 @@ components/sales/sales-pattern-heatmap.tsx (client) 구현: SalesPattern 이 kin
 - [ ] 기간(월/분기/날짜범위) 선택이 KPI·추이·패턴 전부에 일관 적용된다
 - [ ] 기본 진입은 이번 달
 - [ ] 시계열 추이 차트 렌더 (SALES-02)
-- [ ] 요일·시간대 히트맵 또는 요일 막대 폴백 렌더 (SALES-03, D-06)
+- [ ] 요일별 매출 막대 차트 렌더 (SALES-03; 시각 컬럼 없음 확인 → 요일 단일 축)
 - [ ] `npm run build` / `npm run lint` 통과
 
 ## must_haves
@@ -131,7 +133,7 @@ truths:
   - "선택한 기간이 매출 페이지의 KPI·추이·패턴 모든 지표에 일관되게 적용된다 (FILTER-02)"
   - "필터 상태가 페이지 로컬이 아니라 재사용 가능한 형태(URL searchParams)로 설계되어 Phase 2/3에서 전역 확장 가능하다 (D-03)"
   - "일별/월별 매출 시계열 추이가 차트로 표시된다 (SALES-02)"
-  - "요일·시간대별 매출 패턴이 히트맵으로 시각화된다 (SALES-03, D-05)"
+  - "요일별 매출 패턴이 막대 차트로 시각화된다 (SALES-03; 거래내역 시트에 시각 컬럼이 없음이 확인되어 히트맵 대신 요일 단일 축으로 확정)"
 prohibitions:
   - statement: "필터 상태를 매출 페이지에만 종속된 로컬 state로 가두지 않는다(전역 재사용 불가 설계 금지)"
     status: resolved
@@ -140,17 +142,15 @@ prohibitions:
     status: resolved
     verification: 차트 색상이 직접 HSL/값으로 매핑됨
 
-## Backstop / unresolved assumptions
+## Resolved assumptions
 
-- statement: "거래내역 시트에 주문 시각(시간) 컬럼이 존재하는지"
-  verification: backstop
-  note: "UI-SPEC ⚠ unresolved. 실제 시트 스키마를 확인해야 함. 있으면 히트맵, 없으면 요일 막대 폴백(D-06). 실행자는 라이브 시트로 확인 후 분기 경로를 검증할 것."
+- "거래내역 시트에 주문 시각(시간) 컬럼이 존재하는지" → **resolved: 없음(날짜만 존재)**. 사용자 확인(2026-07-20). 따라서 요일×시간대 히트맵은 미구현, SALES-03 은 요일별 막대 차트로 확정(D-05 대체, D-06 종결). UI-SPEC 의 히트맵 셀 스펙은 이번 페이즈에서 미사용.
 
 ## Artifacts this phase produces
 
-- 타입: `PeriodRange`, `RevenueTrendPoint`, `HeatmapCell`, `DayOfWeekBar`, `SalesPattern` (types/dashboard.ts)
+- 타입: `PeriodRange`, `RevenueTrendPoint`, `DayOfWeekBar` (types/dashboard.ts)
 - 함수: `resolvePreset`, `parsePeriodParams`, `toPeriodParams` (lib/period.ts); `aggregateRevenueTrend`, `aggregateSalesPattern` (lib/aggregate.ts)
-- 컴포넌트: `PeriodFilter`, `RevenueTrendChart`, `SalesPatternHeatmap` (components/sales/*)
+- 컴포넌트: `PeriodFilter`, `RevenueTrendChart`, `DayOfWeekChart` (components/sales/*)
 - shadcn 컴포넌트 설치: popover, calendar, toggle-group (+ Plan 01 범위의 skeleton/alert/badge 미설치 시 함께)
 
 ## <threat_model> (ASVS L1 — proportionate)
