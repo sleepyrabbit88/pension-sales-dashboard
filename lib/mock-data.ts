@@ -1,204 +1,133 @@
-// 목(mock) 데이터: 환경변수 미설정 시 기본으로 사용
-import type {
-  DashboardData,
-  RawProduct,
-  RawCustomer,
-  RawTransaction,
-} from "@/types/dashboard";
-
-export const mockDashboardData: DashboardData = {
-  // KPI 요약 데이터
-  kpi: {
-    totalRevenue: 124500000,     // 1억 2,450만원
-    orderCount: 1847,
-    averageOrderValue: 67400,
-    growthRate: 12.5,
-  },
-
-  // 월별 매출 추이 (12개월)
-  monthlyRevenue: [
-    { month: "1월", revenue: 8500000 },
-    { month: "2월", revenue: 9200000 },
-    { month: "3월", revenue: 10100000 },
-    { month: "4월", revenue: 9800000 },
-    { month: "5월", revenue: 11200000 },
-    { month: "6월", revenue: 10500000 },
-    { month: "7월", revenue: 11800000 },
-    { month: "8월", revenue: 10300000 },
-    { month: "9월", revenue: 9900000 },
-    { month: "10월", revenue: 10800000 },
-    { month: "11월", revenue: 11600000 },
-    { month: "12월", revenue: 12800000 },
-  ],
-
-  // 카테고리별 분포 (5개 카테고리)
-  categoryDistribution: [
-    { name: "전자제품", value: 35, fill: "var(--chart-1)" },
-    { name: "의류", value: 25, fill: "var(--chart-2)" },
-    { name: "식품", value: 20, fill: "var(--chart-3)" },
-    { name: "도서", value: 12, fill: "var(--chart-4)" },
-    { name: "기타", value: 8, fill: "var(--chart-5)" },
-  ],
-
-  // 최근 주문 목록 (10건)
-  recentOrders: [
-    {
-      id: "ORD-001",
-      customerName: "김철수",
-      product: "무선 이어폰 Pro",
-      amount: 189000,
-      status: "완료",
-      date: "2025-01-15",
-    },
-    {
-      id: "ORD-002",
-      customerName: "이영희",
-      product: "캐시미어 코트",
-      amount: 350000,
-      status: "완료",
-      date: "2025-01-14",
-    },
-    {
-      id: "ORD-003",
-      customerName: "박민수",
-      product: "유기농 견과류 세트",
-      amount: 45000,
-      status: "처리중",
-      date: "2025-01-14",
-    },
-    {
-      id: "ORD-004",
-      customerName: "정수진",
-      product: "프로그래밍 입문서",
-      amount: 32000,
-      status: "완료",
-      date: "2025-01-13",
-    },
-    {
-      id: "ORD-005",
-      customerName: "최동훈",
-      product: "블루투스 스피커",
-      amount: 89000,
-      status: "취소",
-      date: "2025-01-13",
-    },
-    {
-      id: "ORD-006",
-      customerName: "한지은",
-      product: "요가 매트 세트",
-      amount: 56000,
-      status: "완료",
-      date: "2025-01-12",
-    },
-    {
-      id: "ORD-007",
-      customerName: "강호진",
-      product: "스마트 워치",
-      amount: 299000,
-      status: "처리중",
-      date: "2025-01-12",
-    },
-    {
-      id: "ORD-008",
-      customerName: "윤서아",
-      product: "실크 스카프",
-      amount: 128000,
-      status: "완료",
-      date: "2025-01-11",
-    },
-    {
-      id: "ORD-009",
-      customerName: "임재현",
-      product: "프리미엄 커피 원두",
-      amount: 38000,
-      status: "완료",
-      date: "2025-01-11",
-    },
-    {
-      id: "ORD-010",
-      customerName: "송미래",
-      product: "노이즈 캔슬링 헤드폰",
-      amount: 420000,
-      status: "처리중",
-      date: "2025-01-10",
-    },
-  ],
-};
-
-// --- 매출 현황 (Phase 1): 원본형 mock (거래내역·상품·고객) ---
-// Google Sheets 미설정/실패 시 폴백. 데모가 항상 데이터를 보여주도록,
-// 거래는 현재 날짜 기준 "이번 달 + 지난 달"로 상대 생성합니다.
-
-/** 상품 시트 mock */
-export const mockProducts: RawProduct[] = [
-  { name: "무선 이어폰 Pro", category: "전자제품", price: 189000, margin: 0.32 },
-  { name: "블루투스 스피커", category: "전자제품", price: 89000, margin: 0.28 },
-  { name: "스마트 워치", category: "전자제품", price: 299000, margin: 0.35 },
-  { name: "캐시미어 코트", category: "의류", price: 350000, margin: 0.45 },
-  { name: "실크 스카프", category: "의류", price: 128000, margin: 0.5 },
-  { name: "유기농 견과류 세트", category: "식품", price: 45000, margin: 0.22 },
-  { name: "프리미엄 커피 원두", category: "식품", price: 38000, margin: 0.4 },
-  { name: "프로그래밍 입문서", category: "도서", price: 32000, margin: 0.18 },
-];
-
-/** 고객 시트 mock */
-export const mockCustomers: RawCustomer[] = [
-  { key: "C001", name: "김철수", grade: "VIP", joinDate: "2023-03-11" },
-  { key: "C002", name: "이영희", grade: "일반", joinDate: "2024-06-02" },
-  { key: "C003", name: "박민수", grade: "VIP", joinDate: "2022-11-20" },
-  { key: "C004", name: "정수진", grade: "일반", joinDate: "2025-01-15" },
-  { key: "C005", name: "최동훈", grade: "실버", joinDate: "2024-09-08" },
-  { key: "C006", name: "한지은", grade: "실버", joinDate: "2023-07-30" },
-  { key: "C007", name: "강호진", grade: "일반", joinDate: "2025-04-19" },
-  { key: "C008", name: "윤서아", grade: "VIP", joinDate: "2022-05-05" },
-];
-
-/** "YYYY-MM-DD" 포맷 */
-function fmt(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
+import type { Transaction } from "@/types/dashboard";
 
 /**
- * 거래내역 mock 생성 — 현재 날짜 기준 지난 달 1일 ~ 오늘.
- * 결정적(pseudo-random 아님) 생성이라 매 요청 동일 결과.
- * 일부 거래는 존재하지 않는 상품명을 써서 '미분류' 경로(D-07)를 재현합니다.
+ * yaho_clean 실제 예약 데이터 123건 (숙박일/체크인 기준)
+ * - date: 체크인, checkOut: 체크아웃 (박수는 두 날짜 차이로 계산)
+ * - amount: 예약금액, channel: 예약채널
+ * - 객실: 301호 / 302호 / 303호 / 305호
  */
-export function getMockTransactions(ref: Date = new Date()): RawTransaction[] {
-  const txns: RawTransaction[] = [];
-  const start = new Date(ref.getFullYear(), ref.getMonth() - 1, 1); // 지난 달 1일
-  const end = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()); // 오늘
-  let seq = 1;
-
-  for (
-    let d = new Date(start);
-    d.getTime() <= end.getTime();
-    d.setDate(d.getDate() + 1)
-  ) {
-    const dayIndex = Math.floor(
-      (d.getTime() - start.getTime()) / 86_400_000
-    );
-    const count = 1 + (dayIndex % 4); // 하루 1~4건
-    for (let i = 0; i < count; i++) {
-      const seed = dayIndex * 7 + i * 13;
-      const productIdx = seed % mockProducts.length;
-      const customerIdx = (seed * 3 + i * 5) % mockCustomers.length;
-      const quantity = 1 + ((seed + i) % 3);
-      const product = mockProducts[productIdx];
-      // 약 8%는 미등록 상품 → 조인 실패 → '미분류' (D-07 재현)
-      const isUnmatched = seed % 13 === 0;
-      const productName = isUnmatched ? "미등록상품" : product.name;
-      const amount = isUnmatched ? 59000 * quantity : product.price * quantity;
-      txns.push({
-        id: `TX-${String(seq++).padStart(4, "0")}`,
-        date: fmt(d),
-        productName,
-        customerKey: mockCustomers[customerIdx].key,
-        amount,
-        quantity,
-      });
-    }
-  }
-  return txns;
-}
+export const mockTransactions: Transaction[] = [
+  { id: "1", date: "2026-07-01", checkOut: "2026-07-03", room: "301호", amount: 188000, channel: "에어비앤비" },
+  { id: "2", date: "2026-07-03", checkOut: "2026-07-06", room: "301호", amount: 282000, channel: "에어비앤비" },
+  { id: "3", date: "2026-07-09", checkOut: "2026-07-11", room: "301호", amount: 188000, channel: "에어비앤비" },
+  { id: "4", date: "2026-07-11", checkOut: "2026-07-13", room: "301호", amount: 188000, channel: "에어비앤비" },
+  { id: "5", date: "2026-07-14", checkOut: "2026-07-16", room: "301호", amount: 188000, channel: "에어비앤비" },
+  { id: "6", date: "2026-07-17", checkOut: "2026-07-20", room: "301호", amount: 384000, channel: "에어비앤비" },
+  { id: "7", date: "2026-07-22", checkOut: "2026-07-24", room: "301호", amount: 188000, channel: "에어비앤비" },
+  { id: "8", date: "2026-07-24", checkOut: "2026-07-25", room: "301호", amount: 118000, channel: "에어비앤비" },
+  { id: "9", date: "2026-07-26", checkOut: "2026-07-27", room: "301호", amount: 118000, channel: "에어비앤비" },
+  { id: "10", date: "2026-07-27", checkOut: "2026-07-28", room: "301호", amount: 118000, channel: "에어비앤비" },
+  { id: "11", date: "2026-07-20", checkOut: "2026-08-02", room: "301호", amount: 354000, channel: "에어비앤비" },
+  { id: "12", date: "2026-06-01", checkOut: "2026-06-02", room: "301호", amount: 78000, channel: "에어비앤비" },
+  { id: "13", date: "2026-06-03", checkOut: "2026-06-04", room: "301호", amount: 78000, channel: "에어비앤비" },
+  { id: "14", date: "2026-06-04", checkOut: "2026-06-05", room: "301호", amount: 78000, channel: "에어비앤비" },
+  { id: "15", date: "2026-06-05", checkOut: "2026-06-06", room: "301호", amount: 78000, channel: "에어비앤비" },
+  { id: "16", date: "2026-06-06", checkOut: "2026-06-08", room: "301호", amount: 78000, channel: "에어비앤비" },
+  { id: "17", date: "2026-06-09", checkOut: "2026-06-11", room: "301호", amount: 156118, channel: "에어비앤비" },
+  { id: "18", date: "2026-06-10", checkOut: "2026-06-13", room: "301호", amount: 156118, channel: "에어비앤비" },
+  { id: "19", date: "2026-06-14", checkOut: "2026-06-15", room: "301호", amount: 78059, channel: "에어비앤비" },
+  { id: "20", date: "2026-06-15", checkOut: "2026-06-16", room: "301호", amount: 78059, channel: "에어비앤비" },
+  { id: "21", date: "2026-06-16", checkOut: "2026-06-17", room: "301호", amount: 78059, channel: "에어비앤비" },
+  { id: "22", date: "2026-06-17", checkOut: "2026-06-21", room: "301호", amount: 321236, channel: "에어비앤비" },
+  { id: "23", date: "2026-06-23", checkOut: "2026-06-25", room: "301호", amount: 156118, channel: "에어비앤비" },
+  { id: "24", date: "2026-06-25", checkOut: "2026-06-28", room: "301호", amount: 234177, channel: "에어비앤비" },
+  { id: "25", date: "2026-06-28", checkOut: "2026-06-29", room: "301호", amount: 78059, channel: "에어비앤비" },
+  { id: "26", date: "2026-06-29", checkOut: "2026-06-30", room: "301호", amount: 78059, channel: "에어비앤비" },
+  { id: "27", date: "2026-06-30", checkOut: "2026-07-01", room: "301호", amount: 78059, channel: "에어비앤비" },
+  { id: "28", date: "2026-05-31", checkOut: "2026-06-03", room: "302호", amount: 234117, channel: "에어비앤비" },
+  { id: "29", date: "2026-06-03", checkOut: "2026-06-04", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "30", date: "2026-06-04", checkOut: "2026-06-05", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "31", date: "2026-06-05", checkOut: "2026-06-06", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "32", date: "2026-06-06", checkOut: "2026-06-07", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "33", date: "2026-06-09", checkOut: "2026-06-11", room: "302호", amount: 156118, channel: "에어비앤비" },
+  { id: "34", date: "2026-06-13", checkOut: "2026-06-14", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "35", date: "2026-06-07", checkOut: "2026-06-08", room: "302호", amount: 70000, channel: "전화예약" },
+  { id: "36", date: "2026-06-12", checkOut: "2026-06-13", room: "302호", amount: 70000, channel: "전화예약" },
+  { id: "37", date: "2026-06-15", checkOut: "2026-06-17", room: "302호", amount: 156118, channel: "에어비앤비" },
+  { id: "38", date: "2026-06-17", checkOut: "2026-06-18", room: "302호", amount: 78000, channel: "에어비앤비" },
+  { id: "39", date: "2026-06-18", checkOut: "2026-06-19", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "40", date: "2026-06-19", checkOut: "2026-06-20", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "41", date: "2026-06-23", checkOut: "2026-06-26", room: "302호", amount: 234117, channel: "에어비앤비" },
+  { id: "42", date: "2026-06-26", checkOut: "2026-06-27", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "43", date: "2026-06-27", checkOut: "2026-06-29", room: "302호", amount: 156118, channel: "에어비앤비" },
+  { id: "44", date: "2026-06-30", checkOut: "2026-07-01", room: "302호", amount: 78059, channel: "에어비앤비" },
+  { id: "45", date: "2026-07-01", checkOut: "2026-07-03", room: "302호", amount: 210000, channel: "에어비앤비" },
+  { id: "46", date: "2026-07-08", checkOut: "2026-07-09", room: "302호", amount: 108000, channel: "전화예약" },
+  { id: "47", date: "2026-07-09", checkOut: "2026-07-11", room: "302호", amount: 172000, channel: "에어비앤비" },
+  { id: "48", date: "2026-07-11", checkOut: "2026-07-13", room: "302호", amount: 172000, channel: "에어비앤비" },
+  { id: "49", date: "2026-07-15", checkOut: "2026-07-17", room: "302호", amount: 198000, channel: "에어비앤비" },
+  { id: "50", date: "2026-07-17", checkOut: "2026-07-19", room: "302호", amount: 224000, channel: "에어비앤비" },
+  { id: "51", date: "2026-07-20", checkOut: "2026-07-22", room: "302호", amount: 224000, channel: "에어비앤비" },
+  { id: "52", date: "2026-07-23", checkOut: "2026-07-26", room: "302호", amount: 336000, channel: "에어비앤비" },
+  { id: "53", date: "2026-07-26", checkOut: "2026-07-27", room: "302호", amount: 112000, channel: "에어비앤비" },
+  { id: "54", date: "2026-07-27", checkOut: "2026-07-28", room: "302호", amount: 112000, channel: "에어비앤비" },
+  { id: "55", date: "2026-07-28", checkOut: "2026-07-30", room: "302호", amount: 224000, channel: "에어비앤비" },
+  { id: "56", date: "2026-07-31", checkOut: "2026-08-01", room: "302호", amount: 112000, channel: "에어비앤비" },
+  { id: "57", date: "2026-06-01", checkOut: "2026-06-04", room: "305호", amount: 204000, channel: "전화예약" },
+  { id: "58", date: "2026-06-04", checkOut: "2026-06-06", room: "305호", amount: 156118, channel: "에어비앤비" },
+  { id: "59", date: "2026-06-06", checkOut: "2026-06-07", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "60", date: "2026-06-07", checkOut: "2026-06-08", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "61", date: "2026-06-08", checkOut: "2026-06-09", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "62", date: "2026-06-09", checkOut: "2026-06-11", room: "305호", amount: 156118, channel: "에어비앤비" },
+  { id: "63", date: "2026-06-11", checkOut: "2026-06-12", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "64", date: "2026-06-12", checkOut: "2026-06-13", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "65", date: "2026-06-13", checkOut: "2026-06-14", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "66", date: "2026-06-15", checkOut: "2026-06-17", room: "305호", amount: 156118, channel: "에어비앤비" },
+  { id: "67", date: "2026-06-17", checkOut: "2026-06-18", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "68", date: "2026-06-18", checkOut: "2026-06-19", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "69", date: "2026-06-19", checkOut: "2026-06-21", room: "305호", amount: 156118, channel: "에어비앤비" },
+  { id: "70", date: "2026-06-22", checkOut: "2026-06-23", room: "305호", amount: 70000, channel: "전화예약" },
+  { id: "71", date: "2026-06-23", checkOut: "2026-06-25", room: "305호", amount: 156118, channel: "에어비앤비" },
+  { id: "72", date: "2026-06-25", checkOut: "2026-06-26", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "73", date: "2026-06-26", checkOut: "2026-06-27", room: "305호", amount: 78059, channel: "에어비앤비" },
+  { id: "74", date: "2026-06-27", checkOut: "2026-06-29", room: "305호", amount: 156118, channel: "에어비앤비" },
+  { id: "75", date: "2026-06-29", checkOut: "2026-07-01", room: "305호", amount: 156118, channel: "에어비앤비" },
+  { id: "76", date: "2026-07-01", checkOut: "2026-07-03", room: "305호", amount: 210000, channel: "에어비앤비" },
+  { id: "77", date: "2026-07-03", checkOut: "2026-07-04", room: "305호", amount: 94000, channel: "에어비앤비" },
+  { id: "78", date: "2026-07-04", checkOut: "2026-07-05", room: "305호", amount: 94000, channel: "에어비앤비" },
+  { id: "79", date: "2026-07-06", checkOut: "2026-07-08", room: "305호", amount: 210000, channel: "에어비앤비" },
+  { id: "80", date: "2026-07-08", checkOut: "2026-07-09", room: "305호", amount: 94000, channel: "에어비앤비" },
+  { id: "81", date: "2026-07-09", checkOut: "2026-07-12", room: "305호", amount: 315000, channel: "에어비앤비" },
+  { id: "82", date: "2026-07-12", checkOut: "2026-07-13", room: "305호", amount: 94000, channel: "에어비앤비" },
+  { id: "83", date: "2026-07-13", checkOut: "2026-07-15", room: "305호", amount: 210000, channel: "에어비앤비" },
+  { id: "84", date: "2026-07-16", checkOut: "2026-07-17", room: "305호", amount: 118000, channel: "에어비앤비" },
+  { id: "85", date: "2026-07-17", checkOut: "2026-07-18", room: "305호", amount: 118000, channel: "에어비앤비" },
+  { id: "86", date: "2026-07-19", checkOut: "2026-07-22", room: "305호", amount: 354000, channel: "에어비앤비" },
+  { id: "87", date: "2026-07-22", checkOut: "2026-07-23", room: "305호", amount: 118000, channel: "에어비앤비" },
+  { id: "88", date: "2026-07-23", checkOut: "2026-07-25", room: "305호", amount: 236000, channel: "에어비앤비" },
+  { id: "89", date: "2026-07-25", checkOut: "2026-07-27", room: "305호", amount: 236000, channel: "에어비앤비" },
+  { id: "90", date: "2026-07-27", checkOut: "2026-07-29", room: "305호", amount: 236000, channel: "에어비앤비" },
+  { id: "91", date: "2026-07-30", checkOut: "2026-08-01", room: "305호", amount: 236000, channel: "에어비앤비" },
+  { id: "92", date: "2026-06-01", checkOut: "2026-06-02", room: "303호", amount: 78059, channel: "에어비앤비" },
+  { id: "93", date: "2026-06-03", checkOut: "2026-06-04", room: "303호", amount: 78059, channel: "에어비앤비" },
+  { id: "94", date: "2026-06-04", checkOut: "2026-06-05", room: "303호", amount: 78059, channel: "에어비앤비" },
+  { id: "95", date: "2026-06-05", checkOut: "2026-06-06", room: "303호", amount: 78059, channel: "에어비앤비" },
+  { id: "96", date: "2026-06-06", checkOut: "2026-06-10", room: "303호", amount: 312236, channel: "에어비앤비" },
+  { id: "97", date: "2026-06-10", checkOut: "2026-06-12", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "98", date: "2026-06-13", checkOut: "2026-06-15", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "99", date: "2026-06-12", checkOut: "2026-06-13", room: "303호", amount: 78059, channel: "전화예약" },
+  { id: "100", date: "2026-06-15", checkOut: "2026-06-17", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "101", date: "2026-06-17", checkOut: "2026-06-18", room: "303호", amount: 78059, channel: "에어비앤비" },
+  { id: "102", date: "2026-06-18", checkOut: "2026-06-19", room: "303호", amount: 78059, channel: "에어비앤비" },
+  { id: "103", date: "2026-06-19", checkOut: "2026-06-20", room: "303호", amount: 70000, channel: "전화예약" },
+  { id: "104", date: "2026-06-20", checkOut: "2026-06-22", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "105", date: "2026-06-22", checkOut: "2026-06-24", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "106", date: "2026-06-24", checkOut: "2026-06-25", room: "303호", amount: 78059, channel: "에어비앤비" },
+  { id: "107", date: "2026-06-25", checkOut: "2026-06-27", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "108", date: "2026-06-27", checkOut: "2026-06-29", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "109", date: "2026-06-29", checkOut: "2026-07-02", room: "303호", amount: 261118, channel: "에어비앤비" },
+  { id: "110", date: "2026-07-03", checkOut: "2026-07-05", room: "303호", amount: 156118, channel: "에어비앤비" },
+  { id: "111", date: "2026-07-06", checkOut: "2026-07-07", room: "303호", amount: 105000, channel: "에어비앤비" },
+  { id: "112", date: "2026-07-07", checkOut: "2026-07-08", room: "303호", amount: 94000, channel: "에어비앤비" },
+  { id: "113", date: "2026-07-08", checkOut: "2026-07-09", room: "303호", amount: 94000, channel: "에어비앤비" },
+  { id: "114", date: "2026-07-10", checkOut: "2026-07-11", room: "303호", amount: 94000, channel: "에어비앤비" },
+  { id: "115", date: "2026-07-11", checkOut: "2026-07-13", room: "303호", amount: 188000, channel: "에어비앤비" },
+  { id: "116", date: "2026-07-13", checkOut: "2026-07-15", room: "303호", amount: 188000, channel: "에어비앤비" },
+  { id: "117", date: "2026-07-15", checkOut: "2026-07-17", room: "303호", amount: 212000, channel: "에어비앤비" },
+  { id: "118", date: "2026-07-17", checkOut: "2026-07-19", room: "303호", amount: 256000, channel: "에어비앤비" },
+  { id: "119", date: "2026-07-22", checkOut: "2026-07-24", room: "303호", amount: 236000, channel: "에어비앤비" },
+  { id: "120", date: "2026-07-25", checkOut: "2026-07-26", room: "303호", amount: 128000, channel: "에어비앤비" },
+  { id: "121", date: "2026-07-26", checkOut: "2026-07-28", room: "303호", amount: 236000, channel: "에어비앤비" },
+  { id: "122", date: "2026-07-28", checkOut: "2026-07-30", room: "303호", amount: 236000, channel: "에어비앤비" },
+  { id: "123", date: "2026-07-30", checkOut: "2026-08-02", room: "303호", amount: 364000, channel: "에어비앤비" },
+];

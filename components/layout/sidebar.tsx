@@ -62,7 +62,7 @@ export function Sidebar() {
         <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-4">
           {!collapsed && (
             <span className="text-lg font-semibold text-sidebar-foreground">
-              구씨컴퍼니
+              발로바쉬 펜션
             </span>
           )}
           <Button

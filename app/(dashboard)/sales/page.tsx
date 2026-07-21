@@ -1,50 +1,53 @@
-// 매출 현황 페이지 (Server Component)
-// 원본 거래를 조인·집계한 실제 지표를 기간 필터로 조회합니다.
-import { Info } from "lucide-react";
 import { getSalesDashboardData } from "@/lib/data";
-import { parsePeriodParams } from "@/lib/period";
 import { SalesKpiCards } from "@/components/sales/sales-kpi-cards";
-import { PeriodFilter } from "@/components/sales/period-filter";
 import { RevenueTrendChart } from "@/components/sales/revenue-trend-chart";
-import { DayOfWeekChart } from "@/components/sales/day-of-week-chart";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { RoomOccupancyChart } from "@/components/sales/room-occupancy-chart";
+import { RoomRevenueChart } from "@/components/sales/room-revenue-chart";
+import { WeekdayOccupancyChart } from "@/components/sales/weekday-occupancy-chart";
+import { PeriodFilter } from "@/components/sales/period-filter";
 
-export default async function SalesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const sp = await searchParams;
-  const period = parsePeriodParams(sp);
+interface SalesPageProps {
+  searchParams: Promise<{
+    startDate?: string;
+    endDate?: string;
+    type?: string;
+  }>;
+}
+
+export default async function SalesPage({ searchParams }: SalesPageProps) {
+  const params = await searchParams;
+  const period = {
+    type: (params.type as any) || "month",
+    startDate: params.startDate,
+    endDate: params.endDate,
+  };
+
   const data = await getSalesDashboardData(period);
 
   return (
-    <div className="space-y-6">
-      {/* 기간 필터 (FILTER-01, FILTER-02) */}
-      <div className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">매출 현황</h2>
-        <PeriodFilter current={period} />
+    <div className="flex-1 space-y-6 p-8 pt-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">발로바쉬 펜션 매출 대시보드</h2>
+          <p className="text-xs text-muted-foreground mt-1">
+            * 본 대시보드는 결제일이 아닌 <b>실제 숙박일(투숙일) 기준</b>으로 정제된 데이터입니다.
+          </p>
+        </div>
+        <PeriodFilter current={data.period} />
       </div>
 
-      {/* mock 폴백 안내 배너 (DATA-04) */}
-      {data.meta.usedMockFallback && (
-        <Alert>
-          <Info className="h-4 w-4" />
-          <AlertTitle>예시 데이터 표시 중</AlertTitle>
-          <AlertDescription>
-            일부 데이터는 예시(mock) 데이터입니다. Google Sheets 연결을 설정하면
-            실제 거래 데이터로 표시됩니다.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* KPI 카드 (SALES-01) */}
+      {/* KPI Cards */}
       <SalesKpiCards data={data.kpi} />
 
-      {/* 차트 영역: 시계열 추이 + 요일별 패턴 */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <RevenueTrendChart data={data.trend} />
-        <DayOfWeekChart data={data.dayOfWeekPattern} />
+      {/* Charts Grid */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <RevenueTrendChart data={data.monthlyRevenue} />
+        <RoomOccupancyChart data={data.roomOccupancy} />
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <RoomRevenueChart data={data.roomRevenue} />
+        <WeekdayOccupancyChart data={data.weekdayOccupancy} />
       </div>
     </div>
   );

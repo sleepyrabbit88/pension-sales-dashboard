@@ -1,96 +1,99 @@
 "use client";
 
-// 기간 필터: 프리셋(월/분기) 토글 + 날짜범위 피커 (FILTER-01, D-02)
-// 상태는 URL searchParams 로 관리 → 서버 재집계 트리거, 새로고침/공유 안전 (D-03)
-import { useRouter, usePathname } from "next/navigation";
-import { useState } from "react";
-import { CalendarDays } from "lucide-react";
-import type { DateRange } from "react-day-picker";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import type { PeriodRange } from "@/types/dashboard";
-import { parseISODate } from "@/lib/period";
+import { Calendar as CalendarIcon, X } from "lucide-react";
+import { format } from "date-fns";
+import { ko } from "date-fns/locale";
+import type { DateRange } from "react-day-picker";
+import type { PeriodParam } from "@/types/dashboard";
 
 interface PeriodFilterProps {
-  current: PeriodRange;
+  current?: PeriodParam;
 }
 
-function fmt(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
+// Date → "YYYY-MM-DD" (로컬 기준, 타임존 밀림 방지)
+function toISO(d: Date): string {
+  return format(d, "yyyy-MM-dd");
 }
 
 export function PeriodFilter({ current }: PeriodFilterProps) {
   const router = useRouter();
-  const pathname = usePathname();
+  const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
+
+  // 현재 URL 파라미터를 달력 초기 선택값으로 반영
   const [range, setRange] = useState<DateRange | undefined>(
-    current.preset === "custom"
-      ? { from: parseISODate(current.from), to: parseISODate(current.to) }
+    current?.startDate
+      ? {
+          from: new Date(`${current.startDate}T00:00:00`),
+          to: current.endDate ? new Date(`${current.endDate}T00:00:00`) : undefined,
+        }
       : undefined
   );
 
-  const applyPreset = (preset: string) => {
-    if (!preset) return;
-    router.push(`${pathname}?preset=${encodeURIComponent(preset)}`);
-  };
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Hydration mismatch 방지: 마운트 전에는 기본 버튼만
+  if (!mounted) {
+    return (
+      <Button variant="outline" className="gap-2">
+        <CalendarIcon className="h-4 w-4" />
+        <span>기간 선택...</span>
+      </Button>
+    );
+  }
 
   const applyRange = (r: DateRange | undefined) => {
     setRange(r);
+    // 시작·종료 모두 선택됐을 때만 URL 갱신
     if (r?.from && r?.to) {
-      router.push(`${pathname}?from=${fmt(r.from)}&to=${fmt(r.to)}`);
+      router.push(`/sales?type=custom&startDate=${toISO(r.from)}&endDate=${toISO(r.to)}`);
       setOpen(false);
     }
   };
 
-  const presetValue =
-    current.preset === "월" || current.preset === "분기" ? current.preset : "";
+  const reset = () => {
+    setRange(undefined);
+    router.push("/sales");
+  };
+
+  const hasRange = current?.startDate && current?.endDate;
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <ToggleGroup
-        type="single"
-        value={presetValue}
-        onValueChange={applyPreset}
-        variant="outline"
-      >
-        <ToggleGroupItem value="월" aria-label="이번 달">
-          월
-        </ToggleGroupItem>
-        <ToggleGroupItem value="분기" aria-label="이번 분기">
-          분기
-        </ToggleGroupItem>
-      </ToggleGroup>
-
+    <div className="flex items-center gap-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="outline" className="gap-2">
-            <CalendarDays className="h-4 w-4" />
-            {current.preset === "custom"
-              ? `${current.from} ~ ${current.to}`
-              : "날짜 범위 선택"}
+            <CalendarIcon className="h-4 w-4" />
+            <span>
+              {hasRange
+                ? `${current!.startDate} ~ ${current!.endDate}`
+                : "전체 기간"}
+            </span>
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" align="start">
+        <PopoverContent className="w-auto p-0" align="end">
           <Calendar
             mode="range"
+            locale={ko}
             selected={range}
             onSelect={applyRange}
             numberOfMonths={2}
+            defaultMonth={range?.from ?? new Date("2026-06-01T00:00:00")}
             autoFocus
           />
         </PopoverContent>
       </Popover>
-
-      {current.label && (
-        <span className="text-sm text-muted-foreground">{current.label}</span>
+      {hasRange && (
+        <Button variant="ghost" size="icon" onClick={reset} aria-label="기간 초기화">
+          <X className="h-4 w-4" />
+        </Button>
       )}
     </div>
   );

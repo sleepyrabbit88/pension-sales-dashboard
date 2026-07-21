@@ -1,272 +1,155 @@
-// 데이터 페칭 통합 레이어
-// Google Sheets가 설정되면 실제 데이터, 아니면 mock 데이터를 반환합니다
-import { unstable_cache } from "next/cache";
+import { mockTransactions } from "@/lib/mock-data";
 import type {
   DashboardData,
-  KpiData,
+  PeriodParam,
+  RoomOccupancy,
   MonthlyRevenue,
   CategoryDistribution,
-  RecentOrder,
-  RawTransaction,
-  RawProduct,
-  RawCustomer,
-  PeriodRange,
-  SalesDashboardData,
+  WeekdayOccupancy,
+  Transaction,
 } from "@/types/dashboard";
-import { fetchSheetData, isGoogleSheetsConfigured } from "./sheets";
-import {
-  mockDashboardData,
-  mockProducts,
-  mockCustomers,
-  getMockTransactions,
-} from "./mock-data";
-import {
-  joinTransactions,
-  aggregateSalesKpi,
-  aggregateRevenueTrend,
-  aggregateSalesPattern,
-} from "./aggregate";
-import { getPriorPeriod } from "./period";
 
-// --- Google Sheets 데이터 파서 ---
+// 객실별 고정 색상 (Recharts SVG는 CSS 변수 미지원 → oklch 리터럴 직접 사용)
+const ROOM_COLORS: Record<string, string> = {
+  "301호": "oklch(0.55 0.16 264)", // 인디고
+  "302호": "oklch(0.62 0.13 200)", // 틸
+  "303호": "oklch(0.70 0.15 85)",  // 골드
+  "305호": "oklch(0.62 0.20 25)",  // 코럴
+};
 
-/** KPI 시트 데이터를 파싱 (A열: 지표명, B열: 값) */
-function parseKpiFromSheet(rows: string[][]): KpiData {
-  // 첫 행은 헤더, 나머지 행에서 값 추출
-  const dataRows = rows.slice(1);
-  const getValue = (index: number) => Number(dataRows[index]?.[1] ?? 0);
+// YYYY-MM-DD 문자열을 로컬 자정 Date로 변환 (타임존 밀림 방지)
+function toDate(s: string): Date {
+  return new Date(`${s}T00:00:00`);
+}
+
+// 두 날짜 사이 박수(night) 계산 — 음수면 0
+function nightsBetween(start: string, end: string): number {
+  const ms = toDate(end).getTime() - toDate(start).getTime();
+  return Math.max(0, Math.round(ms / 86_400_000));
+}
+
+/**
+ * yaho_clean 실제 예약 데이터(123건)를 체크인(숙박일) 기준으로 집계해
+ * 매출 대시보드 데이터를 생성한다.
+ * - period.startDate ~ endDate 가 있으면 해당 기간의 체크인 예약만 집계
+ * - 없으면 전체 기간
+ */
+export async function getSalesDashboardData(period?: PeriodParam): Promise<DashboardData> {
+  const all = mockTransactions;
+
+  const startDate = period?.startDate;
+  const endDate = period?.endDate;
+
+  // 1. 기간 필터 (체크인 날짜 기준). 기간 미지정 시 전체.
+  const inRange = (t: Transaction) => {
+    if (startDate && t.date < startDate) return false;
+    if (endDate && t.date > endDate) return false;
+    return true;
+  };
+  const transactions = all.filter(inRange);
+
+  // 2. KPI 실시간 집계
+  const totalRevenue = transactions.reduce((sum, t) => sum + t.amount, 0);
+  const orderCount = transactions.length;
+  const averageOrderValue = orderCount > 0 ? Math.round(totalRevenue / orderCount) : 0;
+
+  // 3. 월별 매출 (체크인 월 기준) — 데이터에 존재하는 월만 동적 생성
+  //    6~7월 성수기가 분석 대상. 5/31 체크인 1건은 경계 예약이라 월별 추이에서는 제외.
+  const monthlyMap: Record<number, number> = {};
+  transactions.forEach((t) => {
+    const monthNum = toDate(t.date).getMonth() + 1;
+    if (monthNum < 6) return; // 6월 이전(경계 예약) 제외
+    monthlyMap[monthNum] = (monthlyMap[monthNum] || 0) + t.amount;
+  });
+  const monthlyRevenue: MonthlyRevenue[] = Object.keys(monthlyMap)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((m) => ({ month: `${m}월`, revenue: monthlyMap[m] }));
+
+  // 4. 전월 대비 성장률 (월별 데이터가 2개 이상일 때 최근 2개월 비교)
+  let growthRate = 0;
+  if (monthlyRevenue.length >= 2) {
+    const prev = monthlyRevenue[monthlyRevenue.length - 2].revenue;
+    const curr = monthlyRevenue[monthlyRevenue.length - 1].revenue;
+    if (prev > 0) growthRate = Math.round(((curr - prev) / prev) * 1000) / 10;
+  }
+
+  // 5. 객실별 가동률
+  //   가동률 = (기간 내 실제 예약된 박수) / (기간의 총 운영 가능 박수) × 100
+  //   기간 미지정 시 창(window)은 전체 데이터의 최소 체크인 ~ 최대 체크아웃
+  const windowStart = startDate ?? all.reduce((min, t) => (t.date < min ? t.date : min), all[0].date);
+  const windowEnd = endDate ?? all.reduce((max, t) => (t.checkOut > max ? t.checkOut : max), all[0].checkOut);
+  const availableNights = Math.max(1, nightsBetween(windowStart, windowEnd));
+
+  const rooms = ["301호", "302호", "303호", "305호"];
+  const bookedMap: Record<string, number> = Object.fromEntries(rooms.map((r) => [r, 0]));
+
+  // 창과 겹치는 박수만 계산 (경계를 걸친 숙박도 겹친 만큼만 반영)
+  all.forEach((t) => {
+    if (bookedMap[t.room] === undefined) return;
+    const overlapStart = t.date > windowStart ? t.date : windowStart;
+    const overlapEnd = t.checkOut < windowEnd ? t.checkOut : windowEnd;
+    bookedMap[t.room] += nightsBetween(overlapStart, overlapEnd);
+  });
+
+  const roomOccupancy: RoomOccupancy[] = rooms.map((roomName) => {
+    const bookedNights = bookedMap[roomName];
+    const rate = Math.min(Math.round((bookedNights / availableNights) * 100), 100);
+    return { roomName, occupancyRate: rate, bookedNights };
+  });
+
+  // 6. 객실별 매출 비중 (기간 내 체크인 예약 기준)
+  const revenueMap: Record<string, number> = Object.fromEntries(rooms.map((r) => [r, 0]));
+  transactions.forEach((t) => {
+    if (revenueMap[t.room] !== undefined) revenueMap[t.room] += t.amount;
+  });
+  const roomRevenue: CategoryDistribution[] = rooms.map((roomName) => ({
+    name: roomName,
+    value: revenueMap[roomName],
+    fill: ROOM_COLORS[roomName],
+  }));
+
+  // 7. 요일별 평균 점유율
+  //    점유율 = (해당 요일에 실제 투숙한 객실-박수) / (해당 요일의 총 운영 객실-박수)
+  const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+  const bookedByDow = [0, 0, 0, 0, 0, 0, 0];
+  const availByDow = [0, 0, 0, 0, 0, 0, 0];
+  const wStart = toDate(windowStart);
+  const wEnd = toDate(windowEnd);
+
+  // 창(window)의 각 밤마다 객실 수만큼 운영 가능 박수 누적
+  for (let d = new Date(wStart); d < wEnd; d.setDate(d.getDate() + 1)) {
+    availByDow[d.getDay()] += rooms.length;
+  }
+  // 예약별로 투숙한 밤을 요일에 누적 (창과 겹치는 밤만)
+  all.forEach((t) => {
+    if (bookedMap[t.room] === undefined) return;
+    const cin = toDate(t.date);
+    const cout = toDate(t.checkOut);
+    for (let d = new Date(cin); d < cout; d.setDate(d.getDate() + 1)) {
+      if (d < wStart || d >= wEnd) continue;
+      bookedByDow[d.getDay()] += 1;
+    }
+  });
+
+  const weekdayOccupancy: WeekdayOccupancy[] = [1, 2, 3, 4, 5, 6, 0].map((dow) => ({
+    day: WEEKDAY[dow],
+    occupancyRate: availByDow[dow]
+      ? Math.min(Math.round((bookedByDow[dow] / availByDow[dow]) * 100), 100)
+      : 0,
+    isWeekend: dow === 0 || dow === 6,
+  }));
 
   return {
-    totalRevenue: getValue(0),
-    orderCount: getValue(1),
-    averageOrderValue: getValue(2),
-    growthRate: getValue(3),
+    kpi: { totalRevenue, orderCount, averageOrderValue, growthRate },
+    monthlyRevenue,
+    roomOccupancy,
+    roomRevenue,
+    weekdayOccupancy,
+    period: period || { type: "custom" },
   };
 }
 
-/** 월별 매출 시트 데이터를 파싱 (A열: 월, B열: 매출) */
-function parseMonthlyRevenueFromSheet(rows: string[][]): MonthlyRevenue[] {
-  return rows.slice(1).map((row) => ({
-    month: row[0] ?? "",
-    revenue: Number(row[1] ?? 0),
-  }));
-}
-
-/** 카테고리 시트 데이터를 파싱 (A열: 카테고리명, B열: 비율, C열: 색상코드) */
-function parseCategoryFromSheet(rows: string[][]): CategoryDistribution[] {
-  return rows.slice(1).map((row) => ({
-    name: row[0] ?? "",
-    value: Number(row[1] ?? 0),
-    fill: row[2] ?? "var(--chart-1)",
-  }));
-}
-
-/** 주문 시트 데이터를 파싱 (A~F열: 주문번호, 고객명, 상품, 금액, 상태, 날짜) */
-function parseOrdersFromSheet(rows: string[][]): RecentOrder[] {
-  return rows.slice(1).map((row) => ({
-    id: row[0] ?? "",
-    customerName: row[1] ?? "",
-    product: row[2] ?? "",
-    amount: Number(row[3] ?? 0),
-    status: (row[4] as RecentOrder["status"]) ?? "처리중",
-    date: row[5] ?? "",
-  }));
-}
-
-// --- 통합 데이터 페칭 함수 ---
-
-/**
- * 대시보드 전체 데이터를 가져옵니다.
- * Google Sheets 환경변수가 설정되면 실제 시트에서 데이터를 가져오고,
- * 설정되지 않았으면 mock 데이터를 반환합니다.
- *
- * 각 데이터 영역은 독립적으로 폴백 처리되어,
- * 하나의 시트가 실패해도 나머지는 정상 표시됩니다.
- */
-export async function getDashboardData(): Promise<DashboardData> {
-  // 환경변수 미설정 시 mock 데이터 즉시 반환
-  if (!isGoogleSheetsConfigured()) {
-    return mockDashboardData;
-  }
-
-  try {
-    // 각 시트에서 데이터를 병렬로 가져오기 (성능 최적화)
-    const [kpiRows, revenueRows, categoryRows, orderRows] = await Promise.all([
-      fetchSheetData("KPI!A1:B5"),
-      fetchSheetData("매출!A1:B13"),
-      fetchSheetData("카테고리!A1:C6"),
-      fetchSheetData("주문!A1:F11"),
-    ]);
-
-    return {
-      kpi: kpiRows
-        ? parseKpiFromSheet(kpiRows)
-        : mockDashboardData.kpi,
-      monthlyRevenue: revenueRows
-        ? parseMonthlyRevenueFromSheet(revenueRows)
-        : mockDashboardData.monthlyRevenue,
-      categoryDistribution: categoryRows
-        ? parseCategoryFromSheet(categoryRows)
-        : mockDashboardData.categoryDistribution,
-      recentOrders: orderRows
-        ? parseOrdersFromSheet(orderRows)
-        : mockDashboardData.recentOrders,
-    };
-  } catch (error) {
-    console.error("Google Sheets 데이터 가져오기 실패, mock 데이터로 대체:", error);
-    return mockDashboardData;
-  }
-}
-
-// --- 매출 현황 (Phase 1): 원본 3시트 조인·집계 파이프라인 ---
-
-// 시트 범위 기본값 (env 로 override 가능). 원본 3시트: 거래내역·상품·고객.
-const RANGE_TRANSACTIONS = process.env.SHEET_RANGE_TRANSACTIONS ?? "거래내역!A:F";
-const RANGE_PRODUCTS = process.env.SHEET_RANGE_PRODUCTS ?? "상품!A:D";
-const RANGE_CUSTOMERS = process.env.SHEET_RANGE_CUSTOMERS ?? "고객!A:D";
-
-const CACHE_REVALIDATE_SECONDS = 300; // 집계 원천 데이터 캐시 주기 (DATA-05)
-
-interface RawSheets {
-  transactions: string[][] | null;
-  products: string[][] | null;
-  customers: string[][] | null;
-}
-
-/** 원본 3시트를 병렬 페칭 (DATA-01) */
-async function fetchRawSheets(): Promise<RawSheets> {
-  const [transactions, products, customers] = await Promise.all([
-    fetchSheetData(RANGE_TRANSACTIONS),
-    fetchSheetData(RANGE_PRODUCTS),
-    fetchSheetData(RANGE_CUSTOMERS),
-  ]);
-  return { transactions, products, customers };
-}
-
-// --- 원본 시트 파서 (헤더 1행 스킵) ---
-
-/** 거래내역: A~F = 주문번호, 날짜, 상품명, 고객키, 금액, 수량 */
-function parseTransactions(rows: string[][]): RawTransaction[] {
-  return rows.slice(1).map((r) => ({
-    id: r[0] ?? "",
-    date: (r[1] ?? "").slice(0, 10), // YYYY-MM-DD (시각 있어도 날짜만)
-    productName: r[2] ?? "",
-    customerKey: r[3] ?? "",
-    amount: Number(r[4] ?? 0),
-    quantity: Number(r[5] ?? 1),
-  }));
-}
-
-/** 상품: A~D = 상품명, 카테고리, 단가, 마진율 */
-function parseProducts(rows: string[][]): RawProduct[] {
-  return rows.slice(1).map((r) => ({
-    name: r[0] ?? "",
-    category: r[1] ?? "미분류",
-    price: Number(r[2] ?? 0),
-    margin: Number(r[3] ?? 0),
-  }));
-}
-
-/** 고객: A~D = 고객키, 고객명, 등급, 가입일 */
-function parseCustomers(rows: string[][]): RawCustomer[] {
-  return rows.slice(1).map((r) => ({
-    key: r[0] ?? "",
-    name: r[1] ?? "",
-    grade: r[2] ?? "일반",
-    joinDate: (r[3] ?? "").slice(0, 10),
-  }));
-}
-
-interface LoadedRawData {
-  transactions: RawTransaction[];
-  products: RawProduct[];
-  customers: RawCustomer[];
-  usedMockFallback: boolean;
-}
-
-/**
- * 원본 데이터 로드 — per-sheet mock 폴백 (DATA-04).
- * 개별 시트 실패가 전체 실패로 번지지 않고 해당 영역만 mock 으로 대체됩니다.
- */
-async function loadRawData(): Promise<LoadedRawData> {
-  if (!isGoogleSheetsConfigured()) {
-    return {
-      transactions: getMockTransactions(),
-      products: mockProducts,
-      customers: mockCustomers,
-      usedMockFallback: true,
-    };
-  }
-
-  try {
-    const raw = await fetchRawSheets();
-    let usedMockFallback = false;
-
-    let transactions: RawTransaction[];
-    if (raw.transactions) {
-      transactions = parseTransactions(raw.transactions);
-    } else {
-      transactions = getMockTransactions();
-      usedMockFallback = true;
-    }
-
-    let products: RawProduct[];
-    if (raw.products) {
-      products = parseProducts(raw.products);
-    } else {
-      products = mockProducts;
-      usedMockFallback = true;
-    }
-
-    let customers: RawCustomer[];
-    if (raw.customers) {
-      customers = parseCustomers(raw.customers);
-    } else {
-      customers = mockCustomers;
-      usedMockFallback = true;
-    }
-
-    return { transactions, products, customers, usedMockFallback };
-  } catch (error) {
-    console.error("원본 시트 페칭 실패, mock 데이터로 대체:", error);
-    return {
-      transactions: getMockTransactions(),
-      products: mockProducts,
-      customers: mockCustomers,
-      usedMockFallback: true,
-    };
-  }
-}
-
-/**
- * 집계 원천(조인 전 원본) 데이터를 주기 캐시 (DATA-05).
- * 무거운 시트 페칭/파싱을 캐시하고, 기간별 재집계는 메모리에서 빠르게 수행합니다.
- */
-const getCachedRawData = unstable_cache(loadRawData, ["sales-raw-data"], {
-  revalidate: CACHE_REVALIDATE_SECONDS,
-  tags: ["sales"],
-});
-
-/**
- * 매출 페이지 집계 결과를 반환합니다 (DATA-01~05, SALES-01~03).
- * period 를 KPI·추이·요일패턴에 일관 적용 (FILTER-02).
- */
-export async function getSalesDashboardData(
-  period: PeriodRange
-): Promise<SalesDashboardData> {
-  const { transactions, products, customers, usedMockFallback } =
-    await getCachedRawData();
-
-  const joined = joinTransactions(transactions, products, customers);
-  const priorPeriod = getPriorPeriod(period);
-
-  return {
-    kpi: aggregateSalesKpi(joined, period, priorPeriod),
-    trend: aggregateRevenueTrend(joined, period),
-    dayOfWeekPattern: aggregateSalesPattern(joined, period),
-    meta: {
-      usedMockFallback,
-      hasTimeData: false, // 거래내역 시트에 시각 컬럼 없음 (D-06 resolved)
-    },
-  };
+export async function getTransactions() {
+  return mockTransactions;
 }
